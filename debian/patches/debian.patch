@@ -1,0 +1,381 @@
+--- linklint-2.3.5.orig/linklint-2.3.5	2001-08-24 08:11:38.000000000 +0300
++++ linklint-2.3.5/linklint-2.3.5	2025-09-17 09:39:10.588558842 +0300
+@@ -440,7 +440,7 @@
+   -netset           ... and update last modified status in the cache.
+   -retry            Only check urls that had host failures.
+   -flush            Remove urls from cache that aren't currently being checked.
+-  -checksum         Exaustive check of modified status.
++  -checksum         Exhaustive check of modified status.
+   -cache dir        Read/save "linklint.url" cache file in this directory.
+ 
+ Output:
+@@ -526,7 +526,7 @@
+     "html::\.($HtmlExts)\$",
+     'java archive::\.jar$',
+     'map::\.map$',
+-    'image::\.(gif|jpg|jpeg|tif|tiff|pic|pict|hdf|ras|xbm)$',
++    'image::\.(png|gif|jpg|jpeg|tif|tiff|pic|pict|hdf|ras|xbm)$',
+     'text::\.txt$',
+     'audio::\.(au|snd|wav|aif|aiff|midi|mid)$',
+     'video::\.(mpg|mpeg|avi|qt|mov)$',
+@@ -636,6 +636,7 @@
+ $MiscFlags = join "|", qw/
+ 
+     case
++    checksum
+     concise_url
+     error
+     flush
+@@ -983,22 +984,22 @@
+ 
+     &HttpInit(*Arg, *DB, *PASSWORD, *HTTP_HEADER, 'checkonly');
+ 
+-    $CacheNet && &Http'OpenCache($StatFile);
++    $CacheNet && &Http::OpenCache($StatFile);
+ 
+-    $Arg{'flush'} && &Http'FlushCache(@CheckUrls);
++    $Arg{'flush'} && &Http::FlushCache(@CheckUrls);
+ 
+     $Arg{'retry'} &&
+-        ! (@CheckUrls = &Http'Recheck(@CheckUrls)) &&
++        ! (@CheckUrls = &Http::Recheck(@CheckUrls)) &&
+             die("No urls need to be retried.\n");
+ 
+-    %UrlStatus = &Http'CheckURLS(@CheckUrls);
+-    &Http'WriteCaches;
++    %UrlStatus = &Http::CheckURLS(@CheckUrls);
++    &Http::WriteCaches;
+ 
+     ($CheckedUrls = keys %UrlStatus) || exit;
+ 
+-    &Http'StatusMsg(*UrlStatus, *UrlOk, *UrlFail, *UrlWarn);
++    &Http::StatusMsg(*UrlStatus, *UrlOk, *UrlFail, *UrlWarn);
+ 
+-    $UrlRetry = &Http'RetryCount(*UrlStatus);
++    $UrlRetry = &Http::RetryCount(*UrlStatus);
+ 
+     foreach( keys %ExtLink) {
+         $UrlFail{$_} || next;
+@@ -1011,7 +1012,7 @@
+ 
+     $UrlFailedF = &InvertKeys(*UrlFailXX, *UrlFailF);
+ 
+-    &Http'OtherStatus(*UrlMod, *HostFail, *UrlMoved, *UrlRedirect);
++    &Http::OtherStatus(*UrlMod, *HostFail, *UrlMoved, *UrlRedirect);
+ 
+     &PrintOutput(*UrlForm, *UrlSummary, $DocDir, @UrlHtml);
+ 
+@@ -1306,7 +1307,7 @@
+ # LinkRemote($link, $referer)
+ #
+ #     Checks $link via http.  If it is an html file it is parsed and
+-#     the results go into local lists maintained by LinkLink().
++#     the results go into local lists maintained by LinkLint().
+ #--------------------------------------------------------------------------
+ 
+ sub LinkRemote
+@@ -1317,7 +1318,7 @@
+ 
+     $Fetched{$oldlink}++ && return '';
+ 
+-    ($flag, $link) = &Http'Parse($ServerHost, $oldlink, $referer, *newlinks);
++    ($flag, $link) = &Http::Parse($ServerHost, $oldlink, $referer, *newlinks);
+ 
+     $flag == -5000 && return '';        # user interrupt
+ 
+@@ -1333,16 +1334,16 @@
+ 
+     $flag || return '';                 # new url was already cached 
+ 
+-    local($msg) = &Http'ErrorMsg($flag);
++    local($msg) = &Http::ErrorMsg($flag);
+ 
+-    &Http'FlagWarn($flag) && do {
++    &Http::FlagWarn($flag) && do {
+         &AppendList(*Ignored, $link, $referer);
+         &AppendList(*HttpFail, $link, $msg);
+         &Warn($msg, $link);
+         return '';
+     };
+ 
+-    &Http'FlagOk($flag) || do {
++    &Http::FlagOk($flag) || do {
+         &AppendList(*LostFile, $link, $referer);
+         &AppendList(*HttpFail, $link, $msg);
+         return '';
+@@ -2472,7 +2473,7 @@
+     $TotFail = $UrlFail;
+ 
+     $CheckedUrls && print
+-        &Plural($CheckedUrls, "Linklink checked %d url%s:\n"),
++        &Plural($CheckedUrls, "Linklint checked %d url%s:\n"),
+         &Plural($UrlOk,"    %d %w ok, "),
+         $TotFail, " failed",
+         $UrlMoved ? &Plural($UrlMoved, ". %N url%s moved") : '',
+@@ -2979,11 +2980,11 @@
+ sub HttpInit
+ {
+     local($arg, $db, $pw, $headers, $agent) = @_;
+-    defined &Http'Init || do {
++    defined &Http::Init || do {
+         unshift(@INC, $HOME);
+         require "linkhttp.pl";
+     };
+-    &Http'Init($arg, $db, $pw, $headers, $agent);
++    &Http::Init($arg, $db, $pw, $headers, $agent);
+ }
+ 
+ #==========================================================================
+@@ -3082,7 +3083,7 @@
+     for my $header_line (keys %headers) {
+         my ($name, $value) = $header_line =~ m/^([\w\-]+):\s*(.*)/;
+         $name && $value or do {
+-            &main'Warn("Could not parse -http_header $header_line");
++            &main::Warn("Could not parse -http_header $header_line");
+             next;
+          };
+         $name = join "-", map ucfirst, map lc, split /-/, $name;
+@@ -3117,6 +3118,7 @@
+     %FlagMoved = (
+         301, 'moved permanently (301)',
+         302, 'moved temporarily (302)',
++        307, 'temporary redirect (307)',
+       -3003, 'redirected',
+     );
+ 
+@@ -3203,7 +3205,7 @@
+ sub FlushCache
+ {
+     @_ || do {
+-        &main'Warn("Won't flush entire cache.");
++        &main::Warn("Won't flush entire cache.");
+         return;
+     };
+     local(%valid);
+@@ -3214,7 +3216,7 @@
+         delete $StatCache{$_};
+     }
+     local($cnt) = scalar @delete;
+-    &main'Progress("Deleted $cnt entries from cache.");
++    &main::Progress("Deleted $cnt entries from cache.");
+     @delete && $TaintCache{$StatType}++;
+ }
+ 
+@@ -3231,8 +3233,8 @@
+     grep(s#^http://#http://#i && $http{$_}++, @_);
+     local(%checked);
+ 
+-    &main'Progress(
+-        &main'Plural(scalar keys %http, "\nchecking %d url%s ...\n"));
++    &main::Progress(
++        &main::Plural(scalar keys %http, "\nchecking %d url%s ...\n"));
+ 
+     foreach $url (sort keys %http) {
+         next unless $url =~ m#^http://#i;
+@@ -3243,12 +3245,12 @@
+         $UrlStatus{$url} = $flag;
+         if ($Arg{concise_url}) {
+             $FlagBad{$flag} and do {
+-                &main'Progress($url);
+-                &main'Progress("  " . &ErrorMsg($flag));
++                &main::Progress($url);
++                &main::Progress("  " . &ErrorMsg($flag));
+             };
+         }
+         else {
+-            &main'Progress("  " . &ErrorMsg($flag) );
++            &main::Progress("  " . &ErrorMsg($flag) );
+         }
+     }
+     %UrlStatus;
+@@ -3308,7 +3310,7 @@
+         ($scheme, $host, $port, $LINK) = &SplitUrl($url);
+         ($host ne $thishost) && return (-4000, $url);     # non-local server
+ 
+-        &main'WasCached($LINK, $REFERER) && return (0, $LINK);
++        &main::WasCached($LINK, $REFERER) && return (0, $LINK);
+ 
+         $flag = &Request($host, $port, $LINK, 'GET', *GetParse, @param);
+     }
+@@ -3336,11 +3338,11 @@
+     if ($Arg{concise_url}) {
+     }
+     elsif ($recheck) {
+-        &main'Progress("  moved");
+-        &main'Progress("  $host$path");
++        &main::Progress("  moved");
++        &main::Progress("  $host$path");
+     }
+     else {
+-        &main'Progress("$host$path");
++        &main::Progress("$host$path");
+     }
+ 
+     $OpenedCache{$StatType} && ! $recheck && return &CheckModified($url);
+@@ -3367,7 +3369,7 @@
+ 
+     local($nmod, $ncsum) = ($mod, $csum);
+ 
+-    $TIMESTR = &main'TimeStr('GMT', $time);  # for http header
++    $TIMESTR = &main::TimeStr('GMT', $time);  # for http header
+ 
+     if ( $mod ne '0') {                      # only check last-mod date
+ 
+@@ -3391,7 +3393,7 @@
+     $csum = -1 if $flag == 304;  # -1: server obeys "if-mod"
+ 
+     $FlagNotMod{$flag}  || !$FlagOk{$flag} ||
+-        ($UrlMod{$url} = "modified since " . &main'TimeStr('(local)', $time));
++        ($UrlMod{$url} = "modified since " . &main::TimeStr('(local)', $time));
+ 
+    #---- update cache if -reset or 1st time we get something new
+ 
+@@ -3436,7 +3438,7 @@
+ 
+     return -3006 unless $Arg{'checksum'} && $time != 0; # don't checksum
+ 
+-    &main'Progress("    computing checksum");
++    &main::Progress("    computing checksum");
+ 
+     $ncsum = 0;
+ 
+@@ -3457,7 +3459,7 @@
+ {
+     local($ok, $retry, $fail) = @_;
+     local(@urls);
+-    $OpenedCache{$StatType} || &main'Warn("No url cache to read from.");
++    $OpenedCache{$StatType} || &main::Warn("No url cache to read from.");
+ 
+     local($url, $cache, $flag);
+     while( ($url, $cache) = each %StatCache ) {
+@@ -3509,7 +3511,7 @@
+         };
+     };
+ 
+-    &main'Progress("    checking robots.txt for $host");
++    &main::Progress("    checking robots.txt for $host");
+     $flag = &Request($host, $port, "/robots.txt", "GET", "GetText", 100);
+ 
+     return $flag if $FlagRetry{$flag};
+@@ -3564,14 +3566,14 @@
+     local($flag) = shift;
+     local($handle) = shift;
+ 
+-    &main'AppendList(*main'FileList, $LINK, $REFERER);
+-#    &main'CacheDir($LINK);
++    &main::AppendList(*main::FileList, $LINK, $REFERER);
++#    &main::CacheDir($LINK);
+ 
+     $HEADER{'content-type'} =~ m#^text/html#i || return $flag;
+ 
+-    &main'StopRecursion($LINK, $REFERER) && return -2001;
+-    &main'Progress("Checking $LINK");
+-    &main'ParseHtml($handle, $LINK, @_);
++    &main::StopRecursion($LINK, $REFERER) && return -2001;
++    &main::Progress("Checking $LINK");
++    &main::ParseHtml($handle, $LINK, @_);
+ 
+     return -2000;           # parsed the file
+ }
+@@ -3588,7 +3590,7 @@
+     local($flag) = shift;
+     $HEADER{'content-type'} =~ m#^text/html#i || return $flag;
+ 
+-    local($redir) = &main'ParseRedirect(@_);
++    local($redir) = &main::ParseRedirect(@_);
+     $redir || return $flag;
+     $HEADER{'location'} = $redir; 
+     return -3003;
+@@ -3653,12 +3655,12 @@
+     $flag == 401 || return $flag;
+ 
+     ($auth = $HEADER{'www-authenticate'}) || do {
+-        &main'Warn(qq~missing authentication~, $url);
++        &main::Warn(qq~missing authentication~, $url);
+         return -4020;
+     };
+ 
+     $auth =~ m/\s*basic\s+realm\s*=\s*"([^"]*)"/i || do {
+-        &main'Warn(qq~unknown authorization scheme: $auth~, $url);
++        &main::Warn(qq~unknown authorization scheme: $auth~, $url);
+         return -4020;
+     };
+ 
+@@ -3668,11 +3670,11 @@
+         $REQHEAD{'Authorization'} = "Basic $pw";
+         $flag = &Request3(@_);
+         $flag != 401 && return $flag;
+-        &main'Warn(qq~invalid password for "$realm"~);
++        &main::Warn(qq~invalid password for "$realm"~);
+         return -4010;
+     }
+     else {
+-        &main'Warn(qq~need password for "$realm"~);
++        &main::Warn(qq~need password for "$realm"~);
+         return $flag;
+     }
+ }
+@@ -3690,10 +3692,10 @@
+     #----- try alternate ip addresses
+ 
+     foreach (split(/\n/, $IpAddr2{$host})) {
+-        &main'Progress("Warning: $host $IpAddr{$host}");
+-        &main'Progress("    Error: $FlagRetry{$flag}");
++        &main::Progress("Warning: $host $IpAddr{$host}");
++        &main::Progress("    Error: $FlagRetry{$flag}");
+ 
+-        &main'Progress("    checking server $_");
++        &main::Progress("    checking server $_");
+ 
+         $flag = &Request4($_, @_);
+         next if $FlagRetry{$flag};
+@@ -3808,11 +3810,11 @@
+ 
+     $ALARMFLAG = -14;                  # "connecting to host"
+ 
+-    $DB{4} && &main'Progress("    Connecting");
++    $DB{4} && &main::Progress("    Connecting");
+ 
+     connect(S, $paddr) || return -4;    # -4: could not connect
+ 
+-    $DB{4} && &main'Progress("    Connect successful");
++    $DB{4} && &main::Progress("    Connect successful");
+ 
+     $ALARMFLAG = -15;                  # "waiting for data";
+ 
+@@ -4019,7 +4021,7 @@
+     $OpenedCache{$type} = $file;
+     open(CACHE, $file) || return;
+ 
+-    ($DB{7} || $DB{8}) && &main'Progress(qq~reading $type from "$file"~);
++    ($DB{7} || $DB{8}) && &main::Progress(qq~reading $type from "$file"~);
+ 
+     foreach (<CACHE>) {
+         /^#/ && next;
+@@ -4054,7 +4056,7 @@
+     ($TaintCache{$type} && %hash) || return;
+ 
+     open(CACHE, ">$file") || do {
+-        &main'Warn(qq~Could not write $type to "$file"\n~, 'sys');
++        &main::Warn(qq~Could not write $type to "$file"\n~, 'sys');
+         return;
+     };
+ 
+@@ -4070,7 +4072,7 @@
+     }
+ 
+     close CACHE;
+-    &main'Progress(qq~\nWrote $type to "$file"~);
++    &main::Progress(qq~\nWrote $type to "$file"~);
+ }
+ 
+ sub FlagOk
+@@ -4098,7 +4100,7 @@
+     join('', @out);
+ }
+ 
+-sub d_u_m_m_y { $main'FileList = 0 }
++sub d_u_m_m_y { $main::FileList = 0 }
+ 
+ 1;                     # required packages must return true
+ 
